@@ -39,6 +39,6 @@ worker, zustand. Much of the scaffolding is shared with the sibling project `nam
 
 `.github/workflows/deploy.yml` lints, tests, builds and publishes `dist/` to GitHub Pages on every
 push to `main`. In the repo settings set **Pages → Source: GitHub Actions** once. The site is served
-from `https://<user>.github.io/premagnetted-base/` (`base` in `vite.config.ts`).
+from <https://fireb1scuit.github.io/premagnetted-base/> (`base` in `vite.config.ts`).
 
 See [plan.md](plan.md) for the design notes and open questions.
