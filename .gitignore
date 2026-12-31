@@ -16,3 +16,6 @@ Thumbs.db
 *.stl
 *.3mf
 !tests/golden/**/*.stl
+
+# temporary personal notes
+/todo
