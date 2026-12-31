@@ -42,3 +42,7 @@ push to `main`. In the repo settings set **Pages → Source: GitHub Actions** on
 from <https://fireb1scuit.github.io/premagnetted-base/> (`base` in `vite.config.ts`).
 
 See [plan.md](plan.md) for the design notes and open questions.
+
+## Fire's Toolbox
+
+This tool is part of [Fire's Toolbox](https://fireb1scuit.github.io/FireB1scuit-s-minihobby-toolbox/). The hub button, the banner, the logo and the shared colours come from `src/toolbox`, which is a copy: change them in the [hub repository](https://github.com/FireB1scuit/FireB1scuit-s-minihobby-toolbox) and run `npm run sync` there.

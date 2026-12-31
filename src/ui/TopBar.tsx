@@ -34,11 +34,11 @@ export function TopBar() {
   return (
     <header className="topbar">
       <div className="brand">
-        <svg viewBox="0 0 28 28" width="24" height="24" aria-hidden>
-          <path d="M5 9h18l-2 10H7z" fill="none" stroke="#D4A853" strokeWidth="2" />
-          <circle cx="14" cy="14" r="2.6" fill="#7FB4FF" />
-        </svg>
-        <span>Premagnetted Base</span>
+        <toolbox-button current="magnets" />
+        <h1 className="tb-title">
+          <toolbox-logo tool="magnets" />
+          Premagnetted Base
+        </h1>
       </div>
       <div className="topbar-actions">
         <button

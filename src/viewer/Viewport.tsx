@@ -82,10 +82,10 @@ function Scene({ view }: { view: CameraView }) {
         args={[R * 6, R * 6]}
         cellSize={1}
         cellThickness={0.5}
-        cellColor="#2a2d33"
+        cellColor="#2c4274"
         sectionSize={10}
         sectionThickness={1}
-        sectionColor="#3b4049"
+        sectionColor="#46609c"
         fadeDistance={R * 8}
         fadeStrength={1.5}
         infiniteGrid
