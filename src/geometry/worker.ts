@@ -8,6 +8,7 @@ import Module from 'manifold-3d';
 import type { ManifoldToplevel } from 'manifold-3d';
 // Vite emits the .wasm as an asset and gives us its final URL (works in dev and in the build).
 import wasmUrl from 'manifold-3d/manifold.wasm?url';
+import { designPayload } from '../export/embed';
 import { writeBinaryStl } from '../export/stl';
 import { write3mf } from '../export/threemf';
 import type { Design } from '../state/schema';
@@ -34,9 +35,13 @@ const api = {
     const { mesh } = buildBase(wasm, design);
     let out: ArrayBuffer;
     if (format === 'stl') {
-      out = writeBinaryStl(mesh.positions, mesh.indices);
+      out = writeBinaryStl(mesh.positions, mesh.indices, designPayload(design));
     } else {
-      const bytes = write3mf([{ name: title, ...mesh, color: '#9AA0A6' }], title);
+      const bytes = write3mf(
+        [{ name: title, ...mesh, color: '#9AA0A6' }],
+        title,
+        JSON.stringify(design),
+      );
       out = bytes.buffer.slice(
         bytes.byteOffset,
         bytes.byteOffset + bytes.byteLength,

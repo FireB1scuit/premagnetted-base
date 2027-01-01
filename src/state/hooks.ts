@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import { readDesignFromFile } from '../export/embed';
 import { geometry } from '../geometry/client';
 import { validate } from '../geometry/validate';
 import { exportFilename } from './schema';
@@ -64,4 +65,15 @@ export async function downloadDesign(format: 'stl' | '3mf'): Promise<void> {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+export const NOT_FROM_APP =
+  'This file has no saved design. Only STL / 3MF files downloaded from this app can be opened.';
+
+/** Open an STL / 3MF exported by this app and continue editing it. Throws a readable error. */
+export async function openDesignFile(file: File): Promise<void> {
+  if (!/\.(stl|3mf)$/i.test(file.name)) throw new Error('Pick an .stl or .3mf file.');
+  const design = readDesignFromFile(await file.arrayBuffer());
+  if (!design) throw new Error(NOT_FROM_APP);
+  useStore.getState().load(design);
 }

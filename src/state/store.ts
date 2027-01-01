@@ -44,6 +44,8 @@ interface Store {
   setBuild: (b: Partial<BuildState>) => void;
   setUi: (u: Partial<UiState>) => void;
   reset: () => void;
+  /** replace the whole design (e.g. opened from an exported file) */
+  load: (d: Design) => void;
 }
 
 function initialDesign(): Design {
@@ -136,8 +138,8 @@ export const useStore = create<Store>((set, get) => {
     setDrag: (drag) => set({ drag }),
     setBuild: (b) => set({ build: { ...get().build, ...b } }),
     setUi: (u) => set({ ui: { ...get().ui, ...u } }),
-    reset: () => {
-      const d = defaultDesign();
+    reset: () => get().load(defaultDesign()),
+    load: (d) => {
       set({
         design: d,
         selectedId: d.magnets[0]?.id ?? null,

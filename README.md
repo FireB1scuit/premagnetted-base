@@ -4,6 +4,12 @@ A free, browser-only designer for **hollow, FDM-friendly miniature bases with fl
 wherever you want them. Pick a base, add any number of magnets of any size, drag them into place,
 add ribs, and download an STL or 3MF. Nothing is uploaded; everything runs in your browser.
 
+Downloaded files carry the design inside them, so you can **Open** one again (or drop it on the page)
+and keep editing. 3MF: stored as `Metadata/premagnetted-base.json` in the package. STL: compressed
+into the per-triangle "attribute" bytes, marked in the 80-byte header. The file stays a normal
+binary STL of the same size, so slicers read it as usual. Only files exported by this app can be
+reopened. A file that a slicer has saved again usually loses the design.
+
 ## How the base is built
 
 Real plastic bases are hollow shells. This tool makes the same shape, upside down (that's also how it
