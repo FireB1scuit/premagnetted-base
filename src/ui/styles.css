@@ -119,6 +119,14 @@ select:focus {
   align-items: center;
   gap: 8px;
 }
+.notice {
+  font-size: 12px;
+  color: var(--muted, inherit);
+  max-width: 340px;
+}
+.notice.error {
+  color: var(--tb-bad);
+}
 .download {
   display: flex;
   gap: 6px;

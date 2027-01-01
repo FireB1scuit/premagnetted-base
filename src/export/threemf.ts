@@ -3,6 +3,7 @@
  * so slicers (Bambu/Orca/Prusa) load them as separate objects and filaments can be assigned.
  */
 import { zipSync, strToU8 } from 'fflate';
+import { THREEMF_DESIGN_PATH } from './embed';
 
 export interface MeshPart {
   name: string;
@@ -20,7 +21,8 @@ const num = (n: number) => {
   return Object.is(r, -0) ? '0' : String(r);
 };
 
-export function write3mf(parts: MeshPart[], title = 'Base'): Uint8Array {
+/** `designJson` (optional) is stored in the package so the app can open the file again. */
+export function write3mf(parts: MeshPart[], title = 'Base', designJson?: string): Uint8Array {
   const objects: string[] = [];
   const items: string[] = [];
   const colors = parts.map((p) => (p.color ?? '#B0B0B0').toUpperCase());
@@ -62,6 +64,7 @@ export function write3mf(parts: MeshPart[], title = 'Base'): Uint8Array {
     `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
     `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
     `<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>` +
+    (designJson ? `<Default Extension="json" ContentType="application/json"/>` : '') +
     `</Types>`;
   const rels =
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
@@ -74,6 +77,7 @@ export function write3mf(parts: MeshPart[], title = 'Base'): Uint8Array {
       '[Content_Types].xml': strToU8(contentTypes),
       '_rels/.rels': strToU8(rels),
       '3D/3dmodel.model': strToU8(model),
+      ...(designJson ? { [THREEMF_DESIGN_PATH]: strToU8(designJson) } : {}),
     },
     { level: 6 },
   );

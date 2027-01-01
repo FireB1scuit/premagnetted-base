@@ -43,3 +43,39 @@ test('build a base, add and drag a magnet, download it', async ({ page }) => {
   expect(download.suggestedFilename()).toBe('base-32mm-1x5x2.stl');
   expect(errors).toEqual([]);
 });
+
+test('a downloaded STL / 3MF can be opened again to keep editing', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.getByTestId('summary')).toContainText('Watertight', { timeout: 30_000 });
+  await page.getByTestId('add-5x2').click();
+  await expect(page.getByTestId('magnet-item')).toHaveCount(2);
+
+  for (const format of ['stl', '3mf'] as const) {
+    await page.getByLabel('File format').selectOption(format);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('download').click(),
+    ]);
+    const path = await download.path();
+
+    await page.getByRole('button', { name: 'Reset' }).click();
+    await expect(page.getByTestId('magnet-item')).toHaveCount(1);
+
+    await page.getByTestId('open-file').setInputFiles({
+      name: download.suggestedFilename(),
+      mimeType: 'application/octet-stream',
+      buffer: (await import('node:fs')).readFileSync(path),
+    });
+    await expect(page.getByTestId('magnet-item')).toHaveCount(2);
+    await expect(page.getByRole('status')).toContainText('Opened');
+  }
+
+  // a file that wasn't made by the app is refused with a message
+  await page.getByTestId('open-file').setInputFiles({
+    name: 'other.stl',
+    mimeType: 'application/octet-stream',
+    buffer: Buffer.alloc(184),
+  });
+  await expect(page.getByRole('status')).toContainText('no saved design');
+  await expect(page.getByTestId('magnet-item')).toHaveCount(2);
+});

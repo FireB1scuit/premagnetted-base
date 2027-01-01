@@ -1,13 +1,25 @@
 /**
  * Binary STL writer (reused from nameplate-forge). Units are mm; normals are computed per triangle.
  */
+import { stlPayloadTag } from './embed';
+
 const HEADER = 'Premagnetted Base STL (mm)';
 
-export function writeBinaryStl(positions: Float32Array, indices: Uint32Array): ArrayBuffer {
+/**
+ * `payload` (optional): bytes stored one per triangle in the attribute field (see embed.ts), so
+ * the design can be read back. Skipped if the mesh has fewer triangles than payload bytes.
+ */
+export function writeBinaryStl(
+  positions: Float32Array,
+  indices: Uint32Array,
+  payload?: Uint8Array,
+): ArrayBuffer {
   const triCount = Math.floor(indices.length / 3);
   const buffer = new ArrayBuffer(84 + triCount * 50);
   const view = new DataView(buffer);
-  for (let i = 0; i < 80; i++) view.setUint8(i, i < HEADER.length ? HEADER.charCodeAt(i) : 0x20);
+  const data = payload && payload.length <= triCount ? payload : null;
+  const header = data ? `${HEADER} ${stlPayloadTag(data)}` : HEADER;
+  for (let i = 0; i < 80; i++) view.setUint8(i, i < header.length ? header.charCodeAt(i) : 0x20);
   view.setUint32(80, triCount, true);
 
   let off = 84;
@@ -53,7 +65,7 @@ export function writeBinaryStl(positions: Float32Array, indices: Uint32Array): A
     put(cx);
     put(cy);
     put(cz);
-    view.setUint16(off, 0, true);
+    view.setUint16(off, data && t < data.length ? data[t] : 0, true);
     off += 2;
   }
   return buffer;
