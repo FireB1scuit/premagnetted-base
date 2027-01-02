@@ -1,13 +1,20 @@
 import { CUSTOM_PRESET_ID, presetsFor, type BaseShape } from '../../data/bases';
-import { LIMITS, baseFromPreset } from '../../state/schema';
+import { DEFAULT_LEGION, LIMITS, baseFromPreset, type LegionFeatures } from '../../state/schema';
 import { useStore } from '../../state/store';
-import { NumberField, Section, Segmented } from '../controls';
+import { NumberField, Section, Segmented, Toggle } from '../controls';
 
-const SHAPES: Array<{ value: BaseShape; label: string }> = [
+const SHAPES: Array<{ value: BaseShape; label: string; title?: string }> = [
   { value: 'round', label: 'Round' },
   { value: 'oval', label: 'Oval' },
   { value: 'square', label: 'Square' },
   { value: 'rect', label: 'Rect' },
+  { value: 'legion', label: 'SW-Legion', title: 'Star Wars: Legion bases' },
+];
+
+const NOTCH_OPTIONS: Array<{ value: '0' | '2' | '4'; label: string; title: string }> = [
+  { value: '0', label: 'None', title: 'No movement notches' },
+  { value: '2', label: '2', title: 'Front and rear' },
+  { value: '4', label: '4', title: 'Front, rear, left and right (strafe)' },
 ];
 
 export function BaseSection() {
@@ -18,7 +25,18 @@ export function BaseSection() {
     (p) => base.shape === 'round' || base.shape === 'oval' || p.shape === base.shape,
   );
   const custom = base.presetId === CUSTOM_PRESET_ID;
-  const square = base.shape === 'square' || base.shape === 'round';
+  const isLegion = base.shape === 'legion';
+  // legion: round bases keep x = y, pill bases edit both
+  const square =
+    base.shape === 'square' ||
+    base.shape === 'round' ||
+    (isLegion && base.bottom[0] === base.bottom[1]);
+  const legion = base.legion ?? DEFAULT_LEGION;
+  /** Legion feature edits: they don't change the footprint, so the preset stays selected. */
+  const setLegion = (patch: Partial<LegionFeatures>) =>
+    update((d) => {
+      d.base.legion = { ...(d.base.legion ?? DEFAULT_LEGION), ...patch };
+    });
 
   const pickPreset = (id: string) => {
     update((d) => {
@@ -116,8 +134,78 @@ export function BaseSection() {
           {base.bottom[0] === base.bottom[1]
             ? `Ø${base.bottom[0]}`
             : `${base.bottom[0]}×${base.bottom[1]}`}{' '}
-          mm, {base.height} mm tall. Estimated sizes: pick <em>Custom</em> to match your calipers.
+          mm, {base.height} mm tall
+          {isLegion &&
+            `, ${legion.notches ? `${legion.notches} notches` : 'no notches'}${legion.lines ? ', quadrant lines' : ''}`}
+          . Estimated sizes: pick <em>Custom</em> to match your calipers.
         </p>
+      )}
+      {isLegion && (
+        <>
+          <div className="field" data-testid="legion-notches">
+            <span className="field-label">Movement notches</span>
+            <Segmented
+              label="Movement notches"
+              value={String(legion.notches) as '0' | '2' | '4'}
+              options={NOTCH_OPTIONS}
+              onChange={(v) => setLegion({ notches: Number(v) as 0 | 2 | 4 })}
+            />
+          </div>
+          {legion.notches > 0 && (
+            <div className="grid2">
+              <NumberField
+                label="Notch width"
+                title="Width of the slot the movement tool slides into."
+                value={legion.notchWidth}
+                min={LIMITS.notchWidth[0]}
+                max={LIMITS.notchWidth[1]}
+                onChange={(v) => setLegion({ notchWidth: v })}
+              />
+              <NumberField
+                label="Depth at sides"
+                title="How far the notch's straight sides reach in from the rim."
+                value={legion.notchDepth}
+                min={LIMITS.notchDepth[0]}
+                max={LIMITS.notchDepth[1]}
+                onChange={(v) => setLegion({ notchDepth: v })}
+              />
+              <NumberField
+                label="Depth in middle"
+                title="The notch's inner edge bulges back out towards the rim: depth at its middle."
+                value={legion.notchCenterDepth}
+                min={LIMITS.notchCenterDepth[0]}
+                max={LIMITS.notchCenterDepth[1]}
+                onChange={(v) => setLegion({ notchCenterDepth: v })}
+              />
+            </div>
+          )}
+          <div data-testid="legion-lines">
+            <Toggle
+              label="Quadrant lines (fire arcs)"
+              checked={legion.lines}
+              onChange={(v) => setLegion({ lines: v })}
+            />
+          </div>
+          {legion.lines && (
+            <div className="grid2">
+              <NumberField
+                label="Line width"
+                value={legion.lineWidth}
+                min={LIMITS.lineWidth[0]}
+                max={LIMITS.lineWidth[1]}
+                onChange={(v) => setLegion({ lineWidth: v })}
+              />
+              <NumberField
+                label="Line depth"
+                title="Depth of the engraved lines in the top face."
+                value={legion.lineDepth}
+                min={LIMITS.lineDepth[0]}
+                max={Math.min(LIMITS.lineDepth[1], base.floor)}
+                onChange={(v) => setLegion({ lineDepth: v })}
+              />
+            </div>
+          )}
+        </>
       )}
       <div className="grid2">
         <NumberField

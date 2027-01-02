@@ -6,8 +6,14 @@
  *   outer    = hull(top outline @ 0, bottom outline @ H)
  *   cavity   = hull(inner outline @ floor, inner outline @ H+)          (open on the ground side)
  *   shell    = outer − cavity
- *   adds     = (bosses ∪ ribs) ∩ clip      clip = cavity grown slightly into the wall, capped at H
- *   solid    = (shell ∪ adds) − pockets    pockets are cut last so nothing can fill them
+ *   adds     = (bosses ∪ ribs ∪ notch walls) ∩ clip
+ *                                          clip = cavity grown slightly into the wall, capped at H
+ *   solid    = (shell ∪ adds) − cuts       cuts = pockets ∪ notches ∪ grooves, last so nothing
+ *                                          can fill them
+ *
+ * Star Wars: Legion bases: the outline is not convex once notched, so the hull stays round and the
+ * notches are cut through the full height afterwards; a notch wall (the notch grown by `wall`)
+ * keeps the hollow closed around it. Quadrant lines are shallow grooves in the top face (z = 0).
  *
  * Every shape is convex or a 2D extrusion, so the model prints top-face-down with no supports.
  */
@@ -15,6 +21,8 @@ import type { CrossSection, Manifold, ManifoldToplevel, Vec3 } from 'manifold-3d
 import type { BaseSpec, Design, Magnet } from '../state/schema';
 import {
   cornerAt,
+  notches,
+  quadrantLineAngles,
   innerHalfAt,
   outerHalfAt,
   outlinePoints,
@@ -29,6 +37,7 @@ const EPS = 0.02;
 const FUSE = 0.15;
 const OUTLINE_SEGMENTS = 160;
 const MAGNET_SEGMENTS = 64;
+const NOTCH_SEGMENTS = 32;
 
 export interface MeshData {
   positions: Float32Array;
@@ -204,22 +213,48 @@ function buildSolid(wasm: ManifoldToplevel, d: Design, scope: Scope): Manifold {
     const boss2D = scope.add(wasm.CrossSection.union(bosses));
     adds.push(scope.add(scope.add(boss2D.extrude(H - z0)).translate([0, 0, z0])));
   }
+  const notchList = notches(b);
+  if (notchList.length) {
+    // the notch outline grown by the wall thickness, rounded around the inner corners
+    const walls = notchList.map((n) =>
+      scope.add(
+        scope.add(new wasm.CrossSection([n.poly])).offset(b.wall, 'Round', 2, NOTCH_SEGMENTS),
+      ),
+    );
+    const z0 = floor - EPS;
+    const wall2D = scope.add(wasm.CrossSection.union(walls));
+    adds.push(scope.add(scope.add(wall2D.extrude(H - z0)).translate([0, 0, z0])));
+  }
   if (adds.length) {
     const all = scope.add(wasm.Manifold.union(adds));
     const clipped = scope.add(all.intersect(clip));
     solid = scope.add(solid.add(clipped));
   }
 
-  if (d.magnets.length) {
-    const cuts = d.magnets.map((m) => {
-      const depth = Math.min(pocketDepth(m), H);
-      const z0 = H - depth;
-      const p2 = scope.add(pocket2D(wasm, m, 0));
-      // + EPS*5 above H so the opening is clean
-      return scope.add(scope.add(p2.extrude(depth + EPS * 5)).translate([0, 0, z0]));
-    });
-    const pockets = scope.add(wasm.Manifold.union(cuts));
-    solid = scope.add(solid.subtract(pockets));
+  const cuts = d.magnets.map((m) => {
+    const depth = Math.min(pocketDepth(m), H);
+    const z0 = H - depth;
+    const p2 = scope.add(pocket2D(wasm, m, 0));
+    // + EPS*5 above H so the opening is clean
+    return scope.add(scope.add(p2.extrude(depth + EPS * 5)).translate([0, 0, z0]));
+  });
+  for (const n of notchList) {
+    const n2 = scope.add(new wasm.CrossSection([n.poly]));
+    cuts.push(scope.add(scope.add(n2.extrude(H + EPS * 10)).translate([0, 0, -EPS * 5])));
+  }
+  const lines = quadrantLineAngles(b);
+  if (lines.length && b.legion) {
+    const reach = 2 * Math.max(b.bottom[0], b.bottom[1]);
+    const depth = Math.min(b.legion.lineDepth, H - 0.2);
+    for (const deg of lines) {
+      const bar = scope.add(wasm.CrossSection.square([reach, b.legion.lineWidth], true));
+      const rot = scope.add(bar.rotate(deg));
+      cuts.push(scope.add(scope.add(rot.extrude(depth + EPS * 5)).translate([0, 0, -EPS * 5])));
+    }
+  }
+  if (cuts.length) {
+    const all = scope.add(wasm.Manifold.union(cuts));
+    solid = scope.add(solid.subtract(all));
   }
   return solid;
 }

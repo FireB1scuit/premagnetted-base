@@ -11,6 +11,7 @@ import {
   type Design,
 } from '../../state/schema';
 import { buildBase } from '../build';
+import { distToSegment, notches, pointInPolygon } from '../outline';
 
 let wasm: ManifoldToplevel;
 
@@ -147,5 +148,82 @@ describe('magnet pockets', () => {
     const r = buildBase(wasm, defaultDesign());
     const stl = writeBinaryStl(r.mesh.positions, r.mesh.indices);
     expect(readBinaryStl(stl).triangles).toBe(r.stats.triangles);
+  });
+});
+
+describe('Star Wars: Legion bases', () => {
+  const legion = (id: string, patch?: (d: Design) => void): Design =>
+    variant((x) => {
+      x.base = baseFromPreset(id);
+      x.magnets = [];
+      x.reinforcement.pattern = 'none';
+      patch?.(x);
+    });
+
+  it('cuts notches and quadrant lines, and stays a valid manifold', () => {
+    const full = buildBase(wasm, legion('l100'));
+    const bare = buildBase(
+      wasm,
+      legion('l100', (x) => {
+        x.base.legion = { ...x.base.legion!, notches: 0, lines: false };
+      }),
+    );
+    expect(full.stats.status).toBe('NoError');
+    expect(bare.stats.status).toBe('NoError');
+    expect(full.stats.volume).toBeLessThan(bare.stats.volume - 10);
+    // outside size unchanged
+    expect(full.stats.bbox.max[0]).toBeCloseTo(50, 1);
+  });
+
+  it('cuts the measured notch: 15.5 mm wide, 6 mm deep at the sides, 3 mm in the middle', () => {
+    const d = legion('l100');
+    const l = d.base.legion!;
+    expect([l.notchWidth, l.notchDepth, l.notchCenterDepth]).toEqual([15.5, 6, 3]);
+    const p = buildBase(wasm, d).mesh.positions;
+    const R = d.base.bottom[1] / 2;
+    const hw = l.notchWidth / 2;
+    const sideY = Math.sqrt(R * R - hw * hw) - l.notchDepth; // inner corners of the front notch
+    const midY = R - l.notchCenterDepth; // tip of the bulge
+    const poly = notches(d.base).find((n) => n.poly.some(([, y]) => y > R))!.poly;
+    let inside = 0;
+    let corners = 0;
+    let tip = 0;
+    for (let i = 0; i < p.length; i += 3) {
+      const [x, y, z] = [p[i], p[i + 1], p[i + 2]];
+      // open: nothing inside the notch outline (0.2 mm clear of its edges) within the base
+      if (
+        Math.hypot(x, y) < d.base.top[0] / 2 - 0.2 &&
+        pointInPolygon([x, y], poly) &&
+        poly.every((q, k) => distToSegment([x, y], q, poly[(k + 1) % poly.length]) > 0.2)
+      )
+        inside++;
+      if (Math.abs(Math.abs(x) - hw) < 0.01 && Math.abs(y - sideY) < 0.01 && z < 0.1) corners++;
+      if (Math.abs(x) < 0.01 && Math.abs(y - midY) < 0.01 && z < 0.1) tip++;
+    }
+    expect(inside).toBe(0);
+    expect(corners).toBe(2);
+    expect(tip).toBe(1);
+  });
+
+  it('engraves the quadrant lines into the top face', () => {
+    const d = legion('l70');
+    const p = buildBase(wasm, d).mesh.positions;
+    const depth = d.base.legion!.lineDepth;
+    let groove = 0;
+    for (let i = 0; i < p.length; i += 3) {
+      const onDiag = Math.abs(Math.abs(p[i]) - Math.abs(p[i + 1])) < 1;
+      if (onDiag && Math.abs(p[i + 2] - depth) < 1e-3) groove++;
+    }
+    expect(groove).toBeGreaterThanOrEqual(4);
+  });
+
+  it('builds the 4-notch and pill bases', () => {
+    for (const id of ['l150', 'l100x175']) {
+      const r = buildBase(wasm, legion(id));
+      expect(r.stats.status).toBe('NoError');
+    }
+    const pill = buildBase(wasm, legion('l100x175')).stats.bbox;
+    expect(pill.max[0] - pill.min[0]).toBeCloseTo(175, 0);
+    expect(pill.max[1] - pill.min[1]).toBeCloseTo(100, 0);
   });
 });

@@ -6,6 +6,8 @@ import {
   cornerAt,
   innerHalfAt,
   insideOutline,
+  nearNotch,
+  outerHalfAt,
   pocketDepth,
   pocketOutline,
   pocketRadius,
@@ -35,7 +37,11 @@ export function fitsAt(d: Design, m: Magnet, x: number, y: number): boolean {
   // the base tapers: at the pocket's deepest point the cavity is smallest, so check there
   const half = innerHalfAt(b, zb);
   const corner = cornerAt(b, half, b.wall);
-  return pocketOutline(m, x, y).every((p) => insideOutline(b.shape, half, corner, p));
+  // notches (Legion bases): keep the pocket out of the wall that surrounds each notch
+  const notchMargin = b.wall;
+  return pocketOutline(m, x, y).every(
+    (p) => insideOutline(b.shape, half, corner, p) && !nearNotch(b, p, notchMargin),
+  );
 }
 
 /**
@@ -95,6 +101,34 @@ export function validate(d: Design): Issue[] {
       level: 'warn',
       message: `Ribs ${rf.thickness} mm thick are below one nozzle line.`,
     });
+
+  const lg = b.shape === 'legion' ? b.legion : undefined;
+  if (lg?.lines) {
+    if (lg.lineDepth > b.floor - MIN_ABOVE_MAGNET)
+      out.push({
+        level: 'warn',
+        message: `Quadrant lines ${lg.lineDepth} mm deep leave less than ${MIN_ABOVE_MAGNET} mm of top floor.`,
+      });
+    if (lg.lineWidth < NOZZLE)
+      out.push({
+        level: 'warn',
+        message: `Quadrant lines ${lg.lineWidth} mm wide are below one nozzle line.`,
+      });
+  }
+  if (lg && lg.notches > 0) {
+    const rim = outerHalfAt(b, b.height);
+    const deepest = Math.max(lg.notchDepth, lg.notchCenterDepth);
+    if (deepest + 2 * b.wall >= Math.min(rim[0], rim[1]))
+      out.push({
+        level: 'warn',
+        message: `Notches ${deepest} mm deep reach too far into this base.`,
+      });
+    if (lg.notchWidth + 2 * b.wall >= Math.min(rim[0], rim[1]) * 2)
+      out.push({
+        level: 'warn',
+        message: `Notches ${lg.notchWidth} mm wide are too wide for this base.`,
+      });
+  }
 
   for (const m of d.magnets) {
     const depth = pocketDepth(m);
