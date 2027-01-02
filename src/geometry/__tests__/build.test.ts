@@ -11,6 +11,7 @@ import {
   type Design,
 } from '../../state/schema';
 import { buildBase } from '../build';
+import { distToSegment, notches, pointInPolygon } from '../outline';
 
 let wasm: ManifoldToplevel;
 
@@ -174,29 +175,34 @@ describe('Star Wars: Legion bases', () => {
     expect(full.stats.bbox.max[0]).toBeCloseTo(50, 1);
   });
 
-  it('leaves the notch open through the full height', () => {
+  it('cuts the measured notch: 15.5 mm wide, 6 mm deep at the sides, 3 mm in the middle', () => {
     const d = legion('l100');
-    const r = buildBase(wasm, d);
-    const p = r.mesh.positions;
     const l = d.base.legion!;
-    const rim = d.base.bottom[1] / 2;
-    const nr = l.notchWidth / 2;
-    const cy = rim - l.notchDepth + nr; // centre of the notch's rounded inner end
-    // the notch at the front (+Y): no vertex strictly inside the slot
+    expect([l.notchWidth, l.notchDepth, l.notchCenterDepth]).toEqual([15.5, 6, 3]);
+    const p = buildBase(wasm, d).mesh.positions;
+    const R = d.base.bottom[1] / 2;
+    const hw = l.notchWidth / 2;
+    const sideY = Math.sqrt(R * R - hw * hw) - l.notchDepth; // inner corners of the front notch
+    const midY = R - l.notchCenterDepth; // tip of the bulge
+    const poly = notches(d.base).find((n) => n.poly.some(([, y]) => y > R))!.poly;
     let inside = 0;
+    let corners = 0;
+    let tip = 0;
     for (let i = 0; i < p.length; i += 3) {
-      const [x, y] = [p[i], p[i + 1]];
-      const dist = y >= cy ? Math.abs(x) : Math.hypot(x, y - cy);
-      if (dist < nr - 0.2 && y < d.base.top[1] / 2 - 0.2) inside++;
+      const [x, y, z] = [p[i], p[i + 1], p[i + 2]];
+      // open: nothing inside the notch outline (0.2 mm clear of its edges) within the base
+      if (
+        Math.hypot(x, y) < d.base.top[0] / 2 - 0.2 &&
+        pointInPolygon([x, y], poly) &&
+        poly.every((q, k) => distToSegment([x, y], q, poly[(k + 1) % poly.length]) > 0.2)
+      )
+        inside++;
+      if (Math.abs(Math.abs(x) - hw) < 0.01 && Math.abs(y - sideY) < 0.01 && z < 0.1) corners++;
+      if (Math.abs(x) < 0.01 && Math.abs(y - midY) < 0.01 && z < 0.1) tip++;
     }
     expect(inside).toBe(0);
-    // and the notch wall is there: vertices just inside the notch's rounded end
-    let wall = 0;
-    for (let i = 0; i < p.length; i += 3) {
-      const d2 = Math.hypot(p[i], p[i + 1] - cy);
-      if (Math.abs(d2 - (nr + d.base.wall)) < 0.05 && p[i + 1] < rim - l.notchDepth) wall++;
-    }
-    expect(wall).toBeGreaterThan(0);
+    expect(corners).toBe(2);
+    expect(tip).toBe(1);
   });
 
   it('engraves the quadrant lines into the top face', () => {

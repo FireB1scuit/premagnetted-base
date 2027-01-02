@@ -187,14 +187,14 @@ export function distToSegment(p: Vec2, a: Vec2, b: Vec2): number {
 }
 
 /**
- * A movement-tool notch (Star Wars: Legion) as a capsule: centre segment a→b and radius r. The
- * inner end is rounded and sits `notchDepth` inside the ground-side rim; the outer end is well past
- * the rim so the cut is clean.
+ * Movement-tool notches (Star Wars: Legion). Seen from above a notch is a slot `notchWidth` wide
+ * with straight, parallel sides that reach `notchDepth` in from the rim. Its inner edge is an arc
+ * that bulges back out towards the rim, so the notch is only `notchCenterDepth` deep in the middle.
+ * The slot runs well past the rim so the cut is clean.
  */
 export interface Notch {
-  a: Vec2;
-  b: Vec2;
-  r: number;
+  /** closed outline (CCW) */
+  poly: Vec2[];
 }
 
 /** Notch directions: front (+Y) and rear, plus left and right for 4 notches. */
@@ -204,43 +204,85 @@ const NOTCH_ANGLES: Record<0 | 2 | 4, number[]> = {
   4: [0, 90, 180, 270],
 };
 
-export function notches(b: BaseSpec): Notch[] {
+/** Distance from the centre to the rim at sideways offset v, along the notch direction. */
+function rimAlong(shape: BaseShape, half: Vec2, radial: 0 | 1, v: number): number {
+  const R = half[radial];
+  const other = half[radial === 0 ? 1 : 0];
+  if (shape !== 'legion') return R;
+  // stadium: flat side (the radial axis is the short one) or a round end
+  const { r } = stadium(half);
+  if (R <= other) return R; // the notch sits on a flat side (or a circle, handled below)
+  const c = R - r; // the end circle's centre
+  return c + Math.sqrt(Math.max(0, r * r - v * v));
+}
+
+export function notches(b: BaseSpec, arcSegments = 24): Notch[] {
   if (b.shape !== 'legion' || !b.legion) return [];
   const l = b.legion;
   const rim = outerHalfAt(b, b.height);
-  const r = l.notchWidth / 2;
+  const hw = l.notchWidth / 2;
   return (NOTCH_ANGLES[l.notches] ?? []).map((deg): Notch => {
     const a = (deg * Math.PI) / 180;
     const u: Vec2 = [Math.round(Math.cos(a)), Math.round(Math.sin(a))];
-    const R = u[0] !== 0 ? rim[0] : rim[1];
-    const s0 = R - l.notchDepth + r;
-    const s1 = R + l.notchWidth + 2;
-    return { a: [u[0] * s0, u[1] * s0], b: [u[0] * s1, u[1] * s1], r };
+    const w: Vec2 = [-u[1], u[0]]; // sideways
+    const radial: 0 | 1 = u[0] !== 0 ? 0 : 1;
+    const circle = Math.abs(rim[0] - rim[1]) < 1e-9;
+    const rimAt = (v: number) =>
+      circle ? Math.sqrt(Math.max(0, rim[0] ** 2 - v * v)) : rimAlong(b.shape, rim, radial, v);
+    // depths are measured from the rim at that point: sides at ±hw, middle at 0
+    const sSide = rimAt(hw) - l.notchDepth;
+    const sMid = rimAt(0) - l.notchCenterDepth;
+    const far = rimAt(0) + 2;
+    const local: Vec2[] = []; // [s along u, v along w]
+    local.push([far, -hw], [sSide, -hw]);
+    if (Math.abs(sMid - sSide) < 1e-6) {
+      local.push([sSide, hw]);
+    } else {
+      // circle through (sSide, ±hw) and (sMid, 0), centre on the axis at s = c
+      const c = (sMid * sMid - sSide * sSide - hw * hw) / (2 * (sMid - sSide));
+      const rho = Math.abs(sMid - c);
+      const dir = Math.sign(sMid - c);
+      const t0 = Math.asin(Math.min(1, hw / rho));
+      for (let i = 1; i <= arcSegments; i++) {
+        const t = -t0 + (2 * t0 * i) / arcSegments;
+        local.push([c + dir * rho * Math.cos(t), rho * Math.sin(t)]);
+      }
+    }
+    local.push([far, hw]);
+    const poly = local.map(([sa, va]): Vec2 => [u[0] * sa + w[0] * va, u[1] * sa + w[1] * va]);
+    if (polygonArea(poly) < 0) poly.reverse();
+    return { poly };
   });
 }
 
-/** Closed outline (CCW) of a notch, grown by `grow`. */
-export function notchOutline(n: Notch, grow = 0, segments = 32): Vec2[] {
-  const r = n.r + grow;
-  const ang = Math.atan2(n.b[1] - n.a[1], n.b[0] - n.a[0]);
-  const per = Math.max(4, Math.round(segments / 2));
-  const pts: Vec2[] = [];
-  // rounded end around b, then around a
-  for (const [c, start] of [
-    [n.b, ang - Math.PI / 2],
-    [n.a, ang + Math.PI / 2],
-  ] as const) {
-    for (let i = 0; i <= per; i++) {
-      const t = start + (i / per) * Math.PI;
-      pts.push([c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)]);
-    }
+function polygonArea(poly: Vec2[]): number {
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, y0] = poly[i];
+    const [x1, y1] = poly[(i + 1) % poly.length];
+    a += x0 * y1 - x1 * y0;
   }
-  return pts;
+  return a / 2;
 }
 
-/** Does point p come within `margin` of any notch? */
+export function pointInPolygon(p: Vec2, poly: Vec2[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi)
+      inside = !inside;
+  }
+  return inside;
+}
+
+/** Does point p lie inside a notch, or within `margin` of one? */
 export function nearNotch(b: BaseSpec, p: Vec2, margin = 0): boolean {
-  return notches(b).some((n) => distToSegment(p, n.a, n.b) < n.r + margin);
+  return notches(b).some(
+    ({ poly }) =>
+      pointInPolygon(p, poly) ||
+      poly.some((q, i) => distToSegment(p, q, poly[(i + 1) % poly.length]) < margin),
+  );
 }
 
 /** Angles (degrees) of the engraved quadrant lines: the 90° fire-arc boundaries, between notches. */

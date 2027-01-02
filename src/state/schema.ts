@@ -36,19 +36,22 @@ export interface LegionFeatures {
   notches: 0 | 2 | 4;
   /** notch width across the slot */
   notchWidth: number;
-  /** how far the notch reaches in from the rim */
+  /** how far the notch's straight sides reach in from the rim */
   notchDepth: number;
+  /** depth in the middle: the inner edge bulges back out towards the rim */
+  notchCenterDepth: number;
   /** engraved quadrant lines on the top face, at ±45° (the 90° fire-arc boundaries) */
   lines: boolean;
   lineWidth: number;
   lineDepth: number;
 }
 
-/** Estimated sizes: no published notch measurements were found. */
+/** Notch sizes measured on an official base (0.61" = 15.5 mm wide); line sizes are estimates. */
 export const DEFAULT_LEGION: LegionFeatures = {
   notches: 2,
-  notchWidth: 9,
-  notchDepth: 4.5,
+  notchWidth: 15.5,
+  notchDepth: 6,
+  notchCenterDepth: 3,
   lines: true,
   lineWidth: 0.6,
   lineDepth: 0.4,
@@ -133,6 +136,7 @@ export const LIMITS = {
   pitch: [3, 50],
   notchWidth: [3, 30],
   notchDepth: [1, 20],
+  notchCenterDepth: [0, 20],
   lineWidth: [0.3, 2],
   lineDepth: [0.2, 2],
 } as const;
@@ -270,6 +274,7 @@ export function normalizeDesign(raw: unknown): Design | null {
       notches: l.notches === 0 || l.notches === 4 ? l.notches : DEFAULT_LEGION.notches,
       notchWidth: num(l.notchWidth, DEFAULT_LEGION.notchWidth),
       notchDepth: num(l.notchDepth, DEFAULT_LEGION.notchDepth),
+      notchCenterDepth: num(l.notchCenterDepth, DEFAULT_LEGION.notchCenterDepth),
       lines: typeof l.lines === 'boolean' ? l.lines : DEFAULT_LEGION.lines,
       lineWidth: num(l.lineWidth, DEFAULT_LEGION.lineWidth),
       lineDepth: num(l.lineDepth, DEFAULT_LEGION.lineDepth),

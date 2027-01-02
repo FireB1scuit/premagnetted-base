@@ -22,7 +22,6 @@ import type { BaseSpec, Design, Magnet } from '../state/schema';
 import {
   cornerAt,
   notches,
-  notchOutline,
   quadrantLineAngles,
   innerHalfAt,
   outerHalfAt,
@@ -38,7 +37,7 @@ const EPS = 0.02;
 const FUSE = 0.15;
 const OUTLINE_SEGMENTS = 160;
 const MAGNET_SEGMENTS = 64;
-const NOTCH_SEGMENTS = 48;
+const NOTCH_SEGMENTS = 32;
 
 export interface MeshData {
   positions: Float32Array;
@@ -216,8 +215,11 @@ function buildSolid(wasm: ManifoldToplevel, d: Design, scope: Scope): Manifold {
   }
   const notchList = notches(b);
   if (notchList.length) {
+    // the notch outline grown by the wall thickness, rounded around the inner corners
     const walls = notchList.map((n) =>
-      scope.add(new wasm.CrossSection([notchOutline(n, b.wall, NOTCH_SEGMENTS)])),
+      scope.add(
+        scope.add(new wasm.CrossSection([n.poly])).offset(b.wall, 'Round', 2, NOTCH_SEGMENTS),
+      ),
     );
     const z0 = floor - EPS;
     const wall2D = scope.add(wasm.CrossSection.union(walls));
@@ -237,7 +239,7 @@ function buildSolid(wasm: ManifoldToplevel, d: Design, scope: Scope): Manifold {
     return scope.add(scope.add(p2.extrude(depth + EPS * 5)).translate([0, 0, z0]));
   });
   for (const n of notchList) {
-    const n2 = scope.add(new wasm.CrossSection([notchOutline(n, 0, NOTCH_SEGMENTS)]));
+    const n2 = scope.add(new wasm.CrossSection([n.poly]));
     cuts.push(scope.add(scope.add(n2.extrude(H + EPS * 10)).translate([0, 0, -EPS * 5])));
   }
   const lines = quadrantLineAngles(b);

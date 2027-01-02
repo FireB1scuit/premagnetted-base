@@ -137,8 +137,7 @@ export function BaseSection() {
           mm, {base.height} mm tall
           {isLegion &&
             `, ${legion.notches ? `${legion.notches} notches` : 'no notches'}${legion.lines ? ', quadrant lines' : ''}`}
-          . Estimated sizes{isLegion ? ' (notches too)' : ''}: pick <em>Custom</em> to match your
-          calipers.
+          . Estimated sizes: pick <em>Custom</em> to match your calipers.
         </p>
       )}
       {isLegion && (
@@ -163,12 +162,20 @@ export function BaseSection() {
                 onChange={(v) => setLegion({ notchWidth: v })}
               />
               <NumberField
-                label="Notch depth"
-                title="How far the notch reaches in from the rim."
+                label="Depth at sides"
+                title="How far the notch's straight sides reach in from the rim."
                 value={legion.notchDepth}
                 min={LIMITS.notchDepth[0]}
                 max={LIMITS.notchDepth[1]}
                 onChange={(v) => setLegion({ notchDepth: v })}
+              />
+              <NumberField
+                label="Depth in middle"
+                title="The notch's inner edge bulges back out towards the rim: depth at its middle."
+                value={legion.notchCenterDepth}
+                min={LIMITS.notchCenterDepth[0]}
+                max={LIMITS.notchCenterDepth[1]}
+                onChange={(v) => setLegion({ notchCenterDepth: v })}
               />
             </div>
           )}

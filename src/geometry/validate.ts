@@ -117,10 +117,16 @@ export function validate(d: Design): Issue[] {
   }
   if (lg && lg.notches > 0) {
     const rim = outerHalfAt(b, b.height);
-    if (lg.notchDepth + 2 * b.wall >= Math.min(rim[0], rim[1]))
+    const deepest = Math.max(lg.notchDepth, lg.notchCenterDepth);
+    if (deepest + 2 * b.wall >= Math.min(rim[0], rim[1]))
       out.push({
         level: 'warn',
-        message: `Notches ${lg.notchDepth} mm deep reach too far into this base.`,
+        message: `Notches ${deepest} mm deep reach too far into this base.`,
+      });
+    if (lg.notchWidth + 2 * b.wall >= Math.min(rim[0], rim[1]) * 2)
+      out.push({
+        level: 'warn',
+        message: `Notches ${lg.notchWidth} mm wide are too wide for this base.`,
       });
   }
 
