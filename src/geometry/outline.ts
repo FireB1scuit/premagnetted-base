@@ -34,7 +34,7 @@ export function innerHalfAt(b: BaseSpec, z: number): Vec2 {
 
 /** Corner radius at a given half-size, for square/rect bases (scales with the base). */
 export function cornerAt(b: BaseSpec, half: Vec2, inset = 0): number {
-  if (b.shape === 'round' || b.shape === 'oval') return 0;
+  if (b.shape === 'round' || b.shape === 'oval' || b.shape === 'legion') return 0;
   return Math.max(0.2, Math.min(b.corner - inset, half[0] - 0.01, half[1] - 0.01));
 }
 
@@ -54,6 +54,7 @@ export function outlinePoints(
     }
     return pts;
   }
+  if (shape === 'legion') return stadiumPoints(half, segments);
   const r = Math.max(0.01, Math.min(corner, hx, hy));
   const per = Math.max(2, Math.round(segments / 16));
   const corners: Array<[number, number, number]> = [
@@ -86,6 +87,10 @@ export function insideOutline(
   if (hx <= 0 || hy <= 0) return false;
   if (shape === 'round' || shape === 'oval') {
     return (p[0] / hx) ** 2 + (p[1] / hy) ** 2 <= 1 + 1e-9;
+  }
+  if (shape === 'legion') {
+    const { r, ax, ay } = stadium([hx, hy]);
+    return distToSegment(p, [-ax, -ay], [ax, ay]) <= r + 1e-9;
   }
   const r = Math.max(0, Math.min(corner - margin, hx, hy));
   const qx = Math.abs(p[0]) - (hx - r);
@@ -136,4 +141,109 @@ export function pocketOutline(m: Magnet, x: number, y: number, grow = 0, segment
     local.push([hl * t, hw], [hl * t, -hw], [hl, hw * t], [-hl, hw * t]);
   }
   return local.map(([px, py]): Vec2 => [x + px * c - py * sn, y + px * sn + py * c]);
+}
+
+/**
+ * Stadium ("pill") with half-size `half`: two semicircles joined by straight sides along the longer
+ * axis. With equal sides it is a circle. Returns the end radius and the half-length of the spine.
+ */
+function stadium(half: Vec2): { r: number; ax: number; ay: number } {
+  const [hx, hy] = half;
+  const r = Math.min(hx, hy);
+  return hx >= hy ? { r, ax: hx - r, ay: 0 } : { r, ax: 0, ay: hy - r };
+}
+
+function stadiumPoints(half: Vec2, segments: number): Vec2[] {
+  const { r, ax, ay } = stadium(half);
+  if (ax === 0 && ay === 0) {
+    return Array.from({ length: segments }, (_, i): Vec2 => {
+      const a = (i / segments) * Math.PI * 2;
+      return [r * Math.cos(a), r * Math.sin(a)];
+    });
+  }
+  // two half circles; the long axis sets where each one starts
+  const per = Math.max(8, Math.round(segments / 2));
+  const a0 = ax > 0 ? -Math.PI / 2 : 0;
+  const pts: Vec2[] = [];
+  for (const [cx, cy, start] of [
+    [ax, ay, a0],
+    [-ax, -ay, a0 + Math.PI],
+  ] as const) {
+    for (let i = 0; i <= per; i++) {
+      const a = start + (i / per) * Math.PI;
+      pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+    }
+  }
+  return pts;
+}
+
+export function distToSegment(p: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len2 = dx * dx + dy * dy;
+  const t =
+    len2 > 0 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2)) : 0;
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+}
+
+/**
+ * A movement-tool notch (Star Wars: Legion) as a capsule: centre segment a→b and radius r. The
+ * inner end is rounded and sits `notchDepth` inside the ground-side rim; the outer end is well past
+ * the rim so the cut is clean.
+ */
+export interface Notch {
+  a: Vec2;
+  b: Vec2;
+  r: number;
+}
+
+/** Notch directions: front (+Y) and rear, plus left and right for 4 notches. */
+const NOTCH_ANGLES: Record<0 | 2 | 4, number[]> = {
+  0: [],
+  2: [90, 270],
+  4: [0, 90, 180, 270],
+};
+
+export function notches(b: BaseSpec): Notch[] {
+  if (b.shape !== 'legion' || !b.legion) return [];
+  const l = b.legion;
+  const rim = outerHalfAt(b, b.height);
+  const r = l.notchWidth / 2;
+  return (NOTCH_ANGLES[l.notches] ?? []).map((deg): Notch => {
+    const a = (deg * Math.PI) / 180;
+    const u: Vec2 = [Math.round(Math.cos(a)), Math.round(Math.sin(a))];
+    const R = u[0] !== 0 ? rim[0] : rim[1];
+    const s0 = R - l.notchDepth + r;
+    const s1 = R + l.notchWidth + 2;
+    return { a: [u[0] * s0, u[1] * s0], b: [u[0] * s1, u[1] * s1], r };
+  });
+}
+
+/** Closed outline (CCW) of a notch, grown by `grow`. */
+export function notchOutline(n: Notch, grow = 0, segments = 32): Vec2[] {
+  const r = n.r + grow;
+  const ang = Math.atan2(n.b[1] - n.a[1], n.b[0] - n.a[0]);
+  const per = Math.max(4, Math.round(segments / 2));
+  const pts: Vec2[] = [];
+  // rounded end around b, then around a
+  for (const [c, start] of [
+    [n.b, ang - Math.PI / 2],
+    [n.a, ang + Math.PI / 2],
+  ] as const) {
+    for (let i = 0; i <= per; i++) {
+      const t = start + (i / per) * Math.PI;
+      pts.push([c[0] + r * Math.cos(t), c[1] + r * Math.sin(t)]);
+    }
+  }
+  return pts;
+}
+
+/** Does point p come within `margin` of any notch? */
+export function nearNotch(b: BaseSpec, p: Vec2, margin = 0): boolean {
+  return notches(b).some((n) => distToSegment(p, n.a, n.b) < n.r + margin);
+}
+
+/** Angles (degrees) of the engraved quadrant lines: the 90° fire-arc boundaries, between notches. */
+export function quadrantLineAngles(b: BaseSpec): number[] {
+  return b.shape === 'legion' && b.legion?.lines ? [45, -45] : [];
 }

@@ -6,7 +6,16 @@
  * Users can correct any preset with Custom; the UI says these are estimates.
  */
 
-export type BaseShape = 'round' | 'oval' | 'square' | 'rect';
+/** 'legion' = Star Wars: Legion bases (round, or a pill when x ≠ y), with optional notches + lines */
+export type BaseShape = 'round' | 'oval' | 'square' | 'rect' | 'legion';
+
+/** Which Legion features a preset has. Notch/line sizes live in the design (schema.ts). */
+export interface LegionPresetFeatures {
+  /** movement-tool notches in the rim: 2 = front + rear, 4 = also left + right */
+  notches: 0 | 2 | 4;
+  /** engraved quadrant (fire-arc) lines on the top face */
+  lines: boolean;
+}
 
 export interface BasePreset {
   id: string;
@@ -20,6 +29,8 @@ export interface BasePreset {
   height: number;
   /** true while the dimensions come from the placeholder rule */
   unmeasured: boolean;
+  /** Star Wars: Legion features (legion shape only) */
+  legion?: LegionPresetFeatures;
 }
 
 const INSET = 3.4;
@@ -82,7 +93,53 @@ export const SQUARE_PRESETS: BasePreset[] = [
   make('q50x100', 'rect', 100, 50, '50×100'),
 ];
 
-export const ALL_PRESETS: BasePreset[] = [...ROUND_PRESETS, ...OVAL_PRESETS, ...SQUARE_PRESETS];
+/**
+ * Star Wars: Legion. Diameters are the official / Litko sizes; heights, the slight side taper and
+ * the notch size are estimates (no published measurements), so these are marked unmeasured too.
+ * Legion bases have near-vertical sides.
+ */
+function legion(
+  id: string,
+  x: number,
+  y: number,
+  height: number,
+  features: LegionPresetFeatures,
+  name: string,
+): BasePreset {
+  const size = x === y ? String(x) : `${Math.min(x, y)}×${Math.max(x, y)}`;
+  return {
+    id,
+    shape: 'legion',
+    label: `${size} (${name})`,
+    bottom: [x, y],
+    top: [round2(x - 0.6), round2(y - 0.6)],
+    height,
+    unmeasured: true,
+    legion: features,
+  };
+}
+
+const PLAIN: LegionPresetFeatures = { notches: 0, lines: false };
+const NOTCHED: LegionPresetFeatures = { notches: 2, lines: true };
+const NOTCHED4: LegionPresetFeatures = { notches: 4, lines: true };
+
+export const LEGION_PRESETS: BasePreset[] = [
+  legion('l27', 27, 27, 3.5, PLAIN, 'small, troopers'),
+  legion('l50', 50, 50, 4, NOTCHED, 'medium, speeders & cavalry'),
+  legion('l70', 70, 70, 4, NOTCHED, 'large, light walkers'),
+  legion('l100', 100, 100, 4, NOTCHED, 'huge, heavy vehicles'),
+  legion('l120', 120, 120, 5, NOTCHED, 'tank'),
+  legion('l150', 150, 150, 5, NOTCHED4, 'tank, strafe notches'),
+  legion('l100x150', 150, 100, 5, NOTCHED, 'pill'),
+  legion('l100x175', 175, 100, 5, NOTCHED, 'pill'),
+];
+
+export const ALL_PRESETS: BasePreset[] = [
+  ...ROUND_PRESETS,
+  ...OVAL_PRESETS,
+  ...SQUARE_PRESETS,
+  ...LEGION_PRESETS,
+];
 
 export const CUSTOM_PRESET_ID = 'custom';
 
@@ -91,7 +148,15 @@ export function findPreset(id: string): BasePreset | undefined {
 }
 
 export function presetsFor(shape: BaseShape): BasePreset[] {
-  if (shape === 'round') return ROUND_PRESETS;
-  if (shape === 'oval') return OVAL_PRESETS;
-  return SQUARE_PRESETS;
+  switch (shape) {
+    case 'round':
+      return ROUND_PRESETS;
+    case 'oval':
+      return OVAL_PRESETS;
+    case 'square':
+    case 'rect':
+      return SQUARE_PRESETS;
+    case 'legion':
+      return LEGION_PRESETS;
+  }
 }

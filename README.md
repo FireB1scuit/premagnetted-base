@@ -28,6 +28,20 @@ prints: top face on the bed, no supports needed):
 
 Magnet sizes are typed as `5x2` (diameter × height) or `10x5x2` (block: length × width × height).
 
+### Star Wars: Legion bases
+
+The **SW-Legion** shape has the Legion sizes: 27 mm (troopers, plain), 50, 70, 100 and 120 mm
+(2 movement-tool notches, front and rear), 150 mm (4 notches, for strafing), and 100×150 /
+100×175 mm pill bases. Notched bases also get **quadrant lines** engraved in the top face at ±45°,
+marking the 90° fire arcs either side of each notch. Front is +Y.
+
+- Notches are cut through the full height, and a wall keeps the hollow closed around each one.
+  Magnets can't be placed in that wall.
+- Notch width and depth, the number of notches, and the line width and depth can all be changed.
+  The defaults (9 × 4.5 mm notch, 0.6 × 0.4 mm lines) and the base heights are **estimates**. No
+  published measurements were found, so check them with calipers against a real base or movement
+  tool.
+
 ## Development
 
 ```bash

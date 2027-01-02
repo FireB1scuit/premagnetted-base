@@ -149,3 +149,75 @@ describe('magnet pockets', () => {
     expect(readBinaryStl(stl).triangles).toBe(r.stats.triangles);
   });
 });
+
+describe('Star Wars: Legion bases', () => {
+  const legion = (id: string, patch?: (d: Design) => void): Design =>
+    variant((x) => {
+      x.base = baseFromPreset(id);
+      x.magnets = [];
+      x.reinforcement.pattern = 'none';
+      patch?.(x);
+    });
+
+  it('cuts notches and quadrant lines, and stays a valid manifold', () => {
+    const full = buildBase(wasm, legion('l100'));
+    const bare = buildBase(
+      wasm,
+      legion('l100', (x) => {
+        x.base.legion = { ...x.base.legion!, notches: 0, lines: false };
+      }),
+    );
+    expect(full.stats.status).toBe('NoError');
+    expect(bare.stats.status).toBe('NoError');
+    expect(full.stats.volume).toBeLessThan(bare.stats.volume - 10);
+    // outside size unchanged
+    expect(full.stats.bbox.max[0]).toBeCloseTo(50, 1);
+  });
+
+  it('leaves the notch open through the full height', () => {
+    const d = legion('l100');
+    const r = buildBase(wasm, d);
+    const p = r.mesh.positions;
+    const l = d.base.legion!;
+    const rim = d.base.bottom[1] / 2;
+    const nr = l.notchWidth / 2;
+    const cy = rim - l.notchDepth + nr; // centre of the notch's rounded inner end
+    // the notch at the front (+Y): no vertex strictly inside the slot
+    let inside = 0;
+    for (let i = 0; i < p.length; i += 3) {
+      const [x, y] = [p[i], p[i + 1]];
+      const dist = y >= cy ? Math.abs(x) : Math.hypot(x, y - cy);
+      if (dist < nr - 0.2 && y < d.base.top[1] / 2 - 0.2) inside++;
+    }
+    expect(inside).toBe(0);
+    // and the notch wall is there: vertices just inside the notch's rounded end
+    let wall = 0;
+    for (let i = 0; i < p.length; i += 3) {
+      const d2 = Math.hypot(p[i], p[i + 1] - cy);
+      if (Math.abs(d2 - (nr + d.base.wall)) < 0.05 && p[i + 1] < rim - l.notchDepth) wall++;
+    }
+    expect(wall).toBeGreaterThan(0);
+  });
+
+  it('engraves the quadrant lines into the top face', () => {
+    const d = legion('l70');
+    const p = buildBase(wasm, d).mesh.positions;
+    const depth = d.base.legion!.lineDepth;
+    let groove = 0;
+    for (let i = 0; i < p.length; i += 3) {
+      const onDiag = Math.abs(Math.abs(p[i]) - Math.abs(p[i + 1])) < 1;
+      if (onDiag && Math.abs(p[i + 2] - depth) < 1e-3) groove++;
+    }
+    expect(groove).toBeGreaterThanOrEqual(4);
+  });
+
+  it('builds the 4-notch and pill bases', () => {
+    for (const id of ['l150', 'l100x175']) {
+      const r = buildBase(wasm, legion(id));
+      expect(r.stats.status).toBe('NoError');
+    }
+    const pill = buildBase(wasm, legion('l100x175')).stats.bbox;
+    expect(pill.max[0] - pill.min[0]).toBeCloseTo(175, 0);
+    expect(pill.max[1] - pill.min[1]).toBeCloseTo(100, 0);
+  });
+});

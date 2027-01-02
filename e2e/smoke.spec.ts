@@ -79,3 +79,25 @@ test('a downloaded STL / 3MF can be opened again to keep editing', async ({ page
   await expect(page.getByRole('status')).toContainText('no saved design');
   await expect(page.getByTestId('magnet-item')).toHaveCount(2);
 });
+
+test('a Star Wars: Legion base with notches and quadrant lines builds and downloads', async ({
+  page,
+}) => {
+  await page.goto('./');
+  await expect(page.getByTestId('summary')).toContainText('Watertight', { timeout: 30_000 });
+  await page.getByRole('radio', { name: 'SW-Legion' }).click();
+  await page.getByTestId('base-preset').selectOption('l100');
+  await expect(page.getByTestId('legion-notches')).toBeVisible();
+  await expect(page.getByTestId('summary')).toContainText('Watertight', { timeout: 30_000 });
+  await page.screenshot({ path: 'test-results/legion-100.png' });
+
+  // 4 notches still build
+  await page.getByTestId('legion-notches').getByRole('radio', { name: '4' }).click();
+  await expect(page.getByTestId('summary')).toContainText('Watertight', { timeout: 30_000 });
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByTestId('download').click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('base-legion-100mm-1x5x2.stl');
+});

@@ -27,7 +27,32 @@ export interface BaseSpec {
   wall: number;
   /** corner radius for square/rect bases (top face) */
   corner: number;
+  /** Star Wars: Legion notches and quadrant lines (legion shape only) */
+  legion?: LegionFeatures;
 }
+
+export interface LegionFeatures {
+  /** movement-tool notches: 2 = front (+Y) and rear, 4 = also left and right */
+  notches: 0 | 2 | 4;
+  /** notch width across the slot */
+  notchWidth: number;
+  /** how far the notch reaches in from the rim */
+  notchDepth: number;
+  /** engraved quadrant lines on the top face, at ±45° (the 90° fire-arc boundaries) */
+  lines: boolean;
+  lineWidth: number;
+  lineDepth: number;
+}
+
+/** Estimated sizes: no published notch measurements were found. */
+export const DEFAULT_LEGION: LegionFeatures = {
+  notches: 2,
+  notchWidth: 9,
+  notchDepth: 4.5,
+  lines: true,
+  lineWidth: 0.6,
+  lineDepth: 0.4,
+};
 
 export type MagnetKind = 'disc' | 'block';
 
@@ -106,6 +131,10 @@ export const LIMITS = {
   ribThickness: [0.4, 4],
   ribCount: [2, 16],
   pitch: [3, 50],
+  notchWidth: [3, 30],
+  notchDepth: [1, 20],
+  lineWidth: [0.3, 2],
+  lineDepth: [0.2, 2],
 } as const;
 
 /** Common hobby magnet sizes, shown as quick chips. */
@@ -132,6 +161,7 @@ export function baseFromPreset(
     floor: keep?.floor ?? DEFAULT_FLOOR,
     wall: keep?.wall ?? DEFAULT_WALL,
     corner: keep?.corner ?? 1,
+    ...(p.legion ? { legion: { ...DEFAULT_LEGION, ...p.legion } } : {}),
   };
 }
 
@@ -233,7 +263,20 @@ export function normalizeDesign(raw: unknown): Design | null {
   if (!r.base || !Array.isArray(r.magnets)) return null;
   const num = (v: unknown, fb: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
   const base: BaseSpec = { ...def.base, ...r.base };
-  if (!['round', 'oval', 'square', 'rect'].includes(base.shape)) return null;
+  if (!['round', 'oval', 'square', 'rect', 'legion'].includes(base.shape)) return null;
+  if (base.shape === 'legion') {
+    const l = (r.base.legion ?? {}) as Partial<LegionFeatures>;
+    base.legion = {
+      notches: l.notches === 0 || l.notches === 4 ? l.notches : DEFAULT_LEGION.notches,
+      notchWidth: num(l.notchWidth, DEFAULT_LEGION.notchWidth),
+      notchDepth: num(l.notchDepth, DEFAULT_LEGION.notchDepth),
+      lines: typeof l.lines === 'boolean' ? l.lines : DEFAULT_LEGION.lines,
+      lineWidth: num(l.lineWidth, DEFAULT_LEGION.lineWidth),
+      lineDepth: num(l.lineDepth, DEFAULT_LEGION.lineDepth),
+    };
+  } else {
+    delete base.legion;
+  }
   const mount: Mount = { ...def.mount, ...(r.mount ?? {}) };
   const magnets: Magnet[] = r.magnets.map((m, i) => {
     const mm = m as Partial<Magnet>;
